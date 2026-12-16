@@ -131,6 +131,7 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
 .chip[data-s=sharp]{border-color:var(--sharp);background:color-mix(in srgb,var(--sharp) 12%,var(--bg))}
 .chip[data-s=flat]{border-color:var(--flat);background:color-mix(in srgb,var(--flat) 12%,var(--bg))}
 .chip[data-s=wrong]{border:2px dashed var(--sharp)}
+.chip[data-s=miss]{border:2px dotted var(--mute);opacity:.8}
 .chip[data-s] span{color:var(--ink)}
 .go2{background:var(--ok);border-color:var(--ok);color:#06201d;font-weight:600}
 .go2.on{background:var(--sharp);border-color:var(--sharp);color:#fff}
@@ -219,7 +220,7 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
    <button id="fStop" class="fstop">Stop and check</button>
   </div>
   <div class="chips" id="chips"></div>
-  <div class="key" id="pkey" hidden><span><i style="background:var(--ok)"></i>In tune</span><span><i style="background:var(--sharp)"></i>Sharp</span><span><i style="background:var(--flat)"></i>Flat</span><span><i style="border:2px dashed var(--sharp)"></i>Wrong note</span></div>
+  <div class="key" id="pkey" hidden><span><i style="background:var(--ok)"></i>In tune</span><span><i style="background:var(--sharp)"></i>Sharp</span><span><i style="background:var(--flat)"></i>Flat</span><span><i style="border:2px dashed var(--sharp)"></i>Wrong note</span><span><i style="border:2px dotted var(--mute)"></i>Not heard</span></div>
   <canvas id="pcv" style="margin-top:14px;display:none"></canvas>
   <div class="stats" id="pstats" style="display:none">
    <div><b id="pIn">–</b><span>notes in tune</span></div>
@@ -508,7 +509,7 @@ function chips(notes,res){
  $('chips').innerHTML=groups.map(g=>`<div class="grp">${g.name?`<h4>${esc(g.name)}</h4>`:''}${g.items.map(i=>{
   const n=notes[i],r=res&&res[i];
   let lab='',s='';
-  if(r){s=r.s;lab=r.s==='wrong'?'sang '+r.sung:r.s==='miss'?'missed':(r.c>0?'+':r.c<0?'−':'')+Math.abs(Math.round(r.c))+'¢'}
+  if(r){s=r.s;lab=r.s==='wrong'?'sang '+r.sung:r.s==='miss'?'not heard':(r.c>0?'+':r.c<0?'−':'')+Math.abs(Math.round(r.c))+'¢'}
   return `<div class="chip" data-i="${i}"${s?` data-s="${s}"`:''}><b>${esc(n.name)}${n.oct}</b>${lab?`<span>${lab}</span>`:''}</div>`}).join('')}</div>`).join('');
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -637,6 +638,7 @@ function grade(pts){
   if(!fr.length){res.push({s:'miss'});continue}
   const cut=fr.length>=5?Math.floor(fr.length*0.2):0,core=fr.slice(cut,fr.length-cut);
   const target=notes[k].m+best.off,cs=core.map(t=>(vm[t]-target)*100),c=med(cs);
+  if(Math.abs(c)>=70&&fr.length<=3){res.push({s:'miss'});continue}
   if(Math.abs(c)>=70){const sm=Math.round(target+c/100);res.push({s:'wrong',c,sung:nm(sm-best.off)+oc(sm-best.off)});continue}
   const s=Math.abs(c)<=S.tol?'ok':c>0?'sharp':'flat';
   if(s==='ok')ok++;absS+=Math.abs(c);sumS+=c;cnt++;res.push({s,c});
