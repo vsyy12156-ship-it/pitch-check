@@ -147,6 +147,27 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
 .speeds{display:grid;gap:4px}.speeds div{display:flex;gap:6px}.speeds button{padding:0 14px;flex:1}
 .speeds button.sel{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .tempo .hint{grid-column:1/-1;margin:0}
+.follow{margin-top:14px;background:var(--stage);color:var(--stink);border-radius:16px;padding:16px 18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px 20px;align-items:center;position:sticky;top:8px;z-index:2;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+@media(max-width:600px){.follow{grid-template-columns:auto minmax(0,1fr)}.fmeter{grid-column:1/-1;order:3}}
+.fnow{display:grid;line-height:1.05}
+.fnow span{font-size:13px;color:#a8b0bf}
+.fnow b{font-size:44px;font-weight:600}
+.fnow small{font-size:14px;color:#a8b0bf;margin-top:2px}
+.fmeter{position:relative;height:58px;background:#232937;border-radius:10px;overflow:hidden}
+.fzone{position:absolute;top:0;bottom:18px;background:rgba(61,214,198,.25)}
+.fmid{position:absolute;left:50%;top:0;bottom:18px;width:2px;margin-left:-1px;background:#3dd6c6}
+.fneedle{position:absolute;left:50%;top:4px;bottom:22px;width:6px;margin-left:-3px;border-radius:3px;background:#f3f4f7;transition:left .08s linear}
+.flab{position:absolute;left:8px;right:8px;bottom:2px;display:flex;justify-content:space-between;font-size:12px;color:#a8b0bf}
+.fread{text-align:right;display:grid}
+.fread b{font-size:32px;font-weight:300;font-variant-numeric:tabular-nums}
+.fread span{font-size:15px;font-weight:600}
+.follow[data-s=ok] .fneedle{background:#3dd6c6}.follow[data-s=ok] .fread{color:#3dd6c6}
+.follow[data-s=sharp] .fneedle{background:#ff7d55}.follow[data-s=sharp] .fread{color:#ff7d55}
+.follow[data-s=flat] .fneedle{background:#74a9ff}.follow[data-s=flat] .fread{color:#74a9ff}
+.follow[data-s=idle] .fneedle{opacity:.3}
+.fstop{grid-column:1/-1;background:#ff7d55;border-color:#ff7d55;color:#2a0f05;font-weight:600}
+.chip.now{outline:3px solid var(--ink);outline-offset:1px;transform:scale(1.08)}
+.chip.past{opacity:.45}
 .tempo .tbox input[type=number]{width:84px;flex:none}
 [hidden]{display:none!important}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:10px}
@@ -190,6 +211,12 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
    <button class="go2" id="singP">Sing it live</button>
    <label class="filebtn">Load a recording<input type="file" id="pfile" accept="audio/*,video/*"></label>
    <span id="pmsg"></span>
+  </div>
+  <div class="follow" id="follow" hidden data-s="idle">
+   <div class="fnow"><span>Sing</span><b id="fNote">–</b><small id="fNext"></small></div>
+   <div class="fmeter" aria-hidden="true"><div class="fzone" id="fZone"></div><div class="fmid"></div><div class="fneedle" id="fNeedle"></div><div class="flab"><span>−50 flat</span><span>0</span><span>sharp +50</span></div></div>
+   <div class="fread"><b id="fCents">0¢</b><span id="fStat">Waiting for you to sing</span></div>
+   <button id="fStop" class="fstop">Stop and check</button>
   </div>
   <div class="chips" id="chips"></div>
   <div class="key" id="pkey" hidden><span><i style="background:var(--ok)"></i>In tune</span><span><i style="background:var(--sharp)"></i>Sharp</span><span><i style="background:var(--flat)"></i>Flat</span><span><i style="border:2px dashed var(--sharp)"></i>Wrong note</span></div>
@@ -250,7 +277,7 @@ for(let m=36;m<=84;m++)opts+=`<option value="${m}">${nm(m)}${oc(m)}</option>`;
 $('target').innerHTML=opts;
 $('target').value=S.target;$('tol').value=S.tol;$('a4').value=S.a4;$('gate').value=S.sens;
 $('target').onchange=e=>{S.target=e.target.value;save()};
-$('tol').onchange=e=>{S.tol=+e.target.value;save();drawZone()};
+$('tol').onchange=e=>{S.tol=+e.target.value;save();drawZone();fZone()};
 $('a4').onchange=e=>{const v=+e.target.value;S.a4=v>=415&&v<=466?v:440;e.target.value=S.a4;save()};
 $('gate').oninput=e=>{S.sens=+e.target.value;save()};
 
@@ -328,8 +355,8 @@ const add=(st,c)=>{if(Math.abs(c)>60)return;st.n++;st.abs+=Math.abs(c);st.sum+=c
 
 /* live */
 let ac,an,stream,buf,raf,hist=[],recent=[],st=blank(),lastVoice=0,lastM=null,lastStat=0;
-function show(m,f){
- const r=Math.round(m),c=(m-ref(m))*100,st2=Math.abs(c)<=S.tol?'ok':c>0?'sharp':'flat';
+function show(m,f,rm,lab){
+ const r=Math.round(m),c=(m-(rm??ref(m)))*100,st2=Math.abs(c)<=S.tol?'ok':c>0?'sharp':'flat';
  $('stage').dataset.s=st2;
  $('note').innerHTML=`${nm(r)}<sub>${oc(r)}</sub>`;
  $('cents').textContent=(c>0?'+':c<0?'−':'')+Math.abs(Math.round(c))+'¢';
@@ -337,7 +364,8 @@ function show(m,f){
  $('needle').style.transform=`rotate(${ang(c)}deg)`;
  const semis=Math.abs(c)/100;
  let s=st2==='ok'?'In tune':st2==='sharp'?'Sharp — come down a little':'Flat — lift a little';
- if(S.target!=='auto'){const tn=nm(+S.target)+oc(+S.target);s+=` (target ${tn})`;if(semis>=0.75)s=`${c>0?'Too high':'Too low'} by about ${Math.round(semis)} semitone${Math.round(semis)>1?'s':''} (target ${tn})`}
+ if(lab){s+=` (target ${lab})`;if(semis>=0.75)s=`${c>0?'Too high':'Too low'} by about ${Math.round(semis)} semitone${Math.round(semis)>1?'s':''} (target ${lab})`}
+ else if(S.target!=='auto'){const tn=nm(+S.target)+oc(+S.target);s+=` (target ${tn})`;if(semis>=0.75)s=`${c>0?'Too high':'Too low'} by about ${Math.round(semis)} semitone${Math.round(semis)>1?'s':''} (target ${tn})`}
  $('status').textContent=s;
 }
 function idle(){$('stage').dataset.s='idle';$('status').textContent='Listening… sing a note';$('needle').style.transform='rotate(0deg)';$('cents').textContent='0¢';$('freq').textContent='— Hz'}
@@ -347,9 +375,9 @@ function frame(){
  if(f){
   recent.push(toMidi(f));if(recent.length>5)recent.shift();
   const m=med(recent);lastM=m;lastVoice=now;show(m,f);hist.push({t:now,m});add(st,(m-ref(m))*100);
-  if(phraseOn)phraseBuf.push({t:now,m});
+  if(phraseOn){phraseBuf.push({t:now,m});follow(m,f)}
  }else{
-  recent=[];hist.push({t:now,m:null});if(now-lastVoice>0.5&&$('stage').dataset.s!=='idle')idle();
+  recent=[];hist.push({t:now,m:null});if(phraseOn&&now-lastVoice>0.25)$('follow').dataset.s='idle';if(now-lastVoice>0.5&&$('stage').dataset.s!=='idle')idle();
  }
  while(hist.length&&hist[0].t<now-10)hist.shift();
  graph($('live'),hist,now-10,now);
@@ -481,7 +509,7 @@ function chips(notes,res){
   const n=notes[i],r=res&&res[i];
   let lab='',s='';
   if(r){s=r.s;lab=r.s==='wrong'?'sang '+r.sung:r.s==='miss'?'missed':(r.c>0?'+':r.c<0?'−':'')+Math.abs(Math.round(r.c))+'¢'}
-  return `<div class="chip"${s?` data-s="${s}"`:''}><b>${esc(n.name)}${n.oct}</b>${lab?`<span>${lab}</span>`:''}</div>`}).join('')}</div>`).join('');
+  return `<div class="chip" data-i="${i}"${s?` data-s="${s}"`:''}><b>${esc(n.name)}${n.oct}</b>${lab?`<span>${lab}</span>`:''}</div>`}).join('')}</div>`).join('');
 }
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function onNotes(){
@@ -531,18 +559,48 @@ $('startNote').onclick=()=>{const {notes}=parseNotes($('notes').value);if(notes.
 $('hear').onclick=()=>{if(voices.length&&$('hear').textContent==='Stop'){stopSeq();return}const {notes}=parseNotes($('notes').value);if(notes.length)playSeq(notes.map(n=>n.m),noteDur());else $('pmsg').textContent='Enter some notes first'};
 
 $('singP').onclick=async()=>{
- if(phraseOn){phraseOn=false;$('singP').textContent='Sing it live';$('singP').classList.remove('on');grade(phraseBuf);return}
+ if(phraseOn){phraseOn=false;$('follow').hidden=true;$('singP').textContent='Sing it live';$('singP').classList.remove('on');grade(phraseBuf);return}
  if(!parseNotes($('notes').value).notes.length){$('pmsg').textContent='Enter some notes first';return}
  if(!stream)await start();
  if(!stream){$('pmsg').textContent='Microphone blocked here — load a recording instead, or open the downloaded file.';return}
+ fl={notes:parseNotes($('notes').value).notes,k:0,off:null,adv:0,skip:0};
+ chips(fl.notes,null);$('pkey').hidden=true;$('pcv').style.display='none';$('pstats').style.display='none';$('poct').textContent='';
+ $('follow').hidden=false;$('follow').dataset.s='idle';$('fCents').textContent='0¢';$('fStat').textContent='Waiting for you to sing';$('fNeedle').style.left='50%';
+ fZone();markNow();$('follow').scrollIntoView({block:'start',behavior:'smooth'});
  phraseBuf=[];phraseOn=true;$('singP').textContent='Stop and check';$('singP').classList.add('on');$('pmsg').textContent='Recording… sing the phrase, then press Stop';
 };
+$('fStop').onclick=()=>$('singP').click();
 $('pfile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  if(!parseNotes($('notes').value).notes.length){$('pmsg').textContent='Enter the notes first';e.target.value='';return}
  try{const r=await trace(file,$('pmsg'));grade(r.pts)}catch(err){$('pmsg').textContent='Could not read that file. Try an .m4a, .mp3 or .wav recording.'}
  e.target.value='';
 };
+
+/* live follow-along: track which note of the phrase you are on */
+let fl=null;
+const lbl=n=>n.name+n.oct;
+function fZone(){const w=S.tol;$('fZone').style.left=(50-w)+'%';$('fZone').style.width=(2*w)+'%'}
+function markNow(){
+ document.querySelectorAll('#chips .chip').forEach(c=>{const i=+c.dataset.i;c.classList.toggle('now',i===fl.k);c.classList.toggle('past',i<fl.k)});
+ const n=fl.notes[fl.k],nx=fl.notes[fl.k+1];
+ $('fNote').textContent=lbl(n);$('fNext').textContent=nx?'next '+lbl(nx):'last note';
+}
+function follow(m,f){
+ if(!fl||!fl.notes.length)return;
+ const N=fl.notes;
+ if(fl.off==null){let b=0,bd=99;for(const o of [0,-12,12,-24,24]){const d=Math.abs(m-(N[0].m+o));if(d<bd-0.01){bd=d;b=o}}fl.off=b}
+ const R=k=>N[k].m+fl.off,K=N.length;
+ const d0=Math.abs(m-R(fl.k)),d1=fl.k+1<K?Math.abs(m-R(fl.k+1)):99,d2=fl.k+2<K?Math.abs(m-R(fl.k+2)):99;
+ if(d1<d0&&d1<0.6){if(++fl.adv>=2){fl.k++;fl.adv=0;fl.skip=0;markNow()}}else fl.adv=0;
+ if(d2<0.5&&d0>1&&d1>1){if(++fl.skip>=4){fl.k+=2;fl.skip=0;markNow()}}else fl.skip=0;
+ const c=(m-R(fl.k))*100,s=Math.abs(c)<=S.tol?'ok':c>0?'sharp':'flat';
+ $('follow').dataset.s=s;
+ $('fNeedle').style.left=(50+Math.max(-50,Math.min(50,c)))+'%';
+ $('fCents').textContent=(c>0?'+':c<0?'−':'')+Math.abs(Math.round(c))+'¢';
+ $('fStat').textContent=Math.abs(c)>=75?(c>0?'Too high — wrong note?':'Too low — wrong note?'):s==='ok'?'In tune':s==='sharp'?'Sharp — come down':'Flat — lift up';
+ show(m,f,R(fl.k),lbl(N[fl.k]));
+}
 
 function dtw(v,r){
  const T=v.length,K=r.length,INF=1e12,bp=new Uint8Array(T*K);
