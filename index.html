@@ -209,7 +209,7 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
    <button id="startNote">Play starting note</button>
    <button id="hear">Hear whole phrase</button>
    <button class="go2" id="singP">Sing it live</button>
-   <label class="filebtn">Load a recording<input type="file" id="pfile" accept="audio/*,video/*"></label>
+   <label class="filebtn">Load a recording<input type="file" id="pfile"></label>
    <span id="pmsg"></span>
   </div>
   <div class="follow" id="follow" hidden data-s="idle">
@@ -234,7 +234,7 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
  <div class="wrap">
   <h2>Check a recording (free singing)</h2>
   <p class="sub">Record yourself on your phone (voice memo, a cappella works best), then load the file here. Up to 5 minutes.</p>
-  <div class="row"><input type="file" id="file" accept="audio/*,video/*"><span id="rprog" class="sub" style="margin:0"></span></div>
+  <div class="row"><input type="file" id="file"><span id="rprog" class="sub" style="margin:0"></span></div>
   <canvas id="rec" style="margin-top:14px;display:none"></canvas>
   <div class="stats" id="recStats" style="display:none">
    <div><b id="rIn">–</b><span>of sung time in tune</span></div>
@@ -448,7 +448,7 @@ $('file').onchange=async e=>{
   for(const p of r.pts)if(p.m!=null)add(rs,(p.m-ref(p.m))*100);
   $('rec').style.display='block';$('recStats').style.display='grid';
   lastRec=r.pts;lastLen=r.len;graph($('rec'),r.pts,0,r.len);summary(rs,'rIn','rAvg','rLean');
- }catch(err){$('rprog').textContent='Could not read that file. Try an .m4a, .mp3 or .wav recording.'}
+ }catch(err){$('rprog').textContent='Could not read that file. If it is a Voice Memo, open it in Voice Memos, tap … then Share, and save it again (or send it to yourself), or try an .m4a, .mp3 or .wav file.'}
  e.target.value='';
 };
 let lastRec=null,lastLen=0;
@@ -573,7 +573,7 @@ $('fStop').onclick=()=>$('singP').click();
 $('pfile').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  if(!parseNotes($('notes').value).notes.length){$('pmsg').textContent='Enter the notes first';e.target.value='';return}
- try{const r=await trace(file,$('pmsg'));grade(r.pts)}catch(err){$('pmsg').textContent='Could not read that file. Try an .m4a, .mp3 or .wav recording.'}
+ try{const r=await trace(file,$('pmsg'));grade(r.pts)}catch(err){$('pmsg').textContent='Could not read that file. If it is a Voice Memo, open it in Voice Memos, tap … then Share, and save it again (or send it to yourself), or try an .m4a, .mp3 or .wav file.'}
  e.target.value='';
 };
 
