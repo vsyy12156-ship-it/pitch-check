@@ -41,6 +41,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
 .stage[data-s=sharp] .status,.stage[data-s=sharp] .cents{color:#ff7d55}
 .stage[data-s=flat] .status,.stage[data-s=flat] .cents{color:#74a9ff}
 .stage[data-s=idle] .note{color:#555d6d}
+.status{cursor:pointer}
+.stage button.go{min-height:52px;font-size:18px;padding:0 28px}
 .acts{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:16px}
 .stage button{background:#262c3a;border-color:#3a4254;color:#f3f4f7}
 .stage button.go{background:#3dd6c6;border-color:#3dd6c6;color:#0c1f1d;font-weight:600}
@@ -63,7 +65,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid 
    <div class="note" id="note">–</div>
    <div class="cents" id="cents">0¢</div>
   </div>
-  <div class="status" id="status">Press Start and sing</div>
+  <div class="status" id="status" role="button" tabindex="0" title="Start listening">Tap “Start listening” below, then sing ▾</div>
   <div class="acts">
    <button class="go" id="go">Start listening</button>
    <button id="tone">Play reference note</button>
@@ -171,6 +173,12 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
 .chip.past{opacity:.45}
 .tempo .tbox input[type=number]{width:84px;flex:none}
 [hidden]{display:none!important}
+.saved{display:grid;grid-template-columns:minmax(0,1.4fr) auto minmax(0,1.4fr) auto;gap:10px 12px;align-items:end;margin-bottom:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px}
+.saved label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.saved select,.saved input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+.saved .hint{grid-column:1/-1;margin:0}
+.saved button:disabled{opacity:.45;cursor:default}
+@media(max-width:640px){.saved{grid-template-columns:minmax(0,1fr) auto}}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:10px}
 .key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 </style>
@@ -189,6 +197,13 @@ textarea{resize:vertical;font-variant-numeric:tabular-nums}
    </select></label>
    <label>First chord starts in<select id="ro"><option value="3">Octave 3 (low)</option><option value="4" selected>Octave 4 (middle)</option><option value="5">Octave 5 (high)</option></select></label>
    <button id="build">Write the notes</button>
+  </div>
+  <div class="saved" aria-label="My saved runs">
+   <label>My saved runs<select id="svSel"><option value="">Loading…</option></select></label>
+   <button id="svDel" type="button" disabled>Delete</button>
+   <label>Save current notes as<input id="svName" placeholder="e.g. Je veux vivre – opening Ah!" autocomplete="off" maxlength="80"></label>
+   <button id="svSave" type="button" class="go2">Save</button>
+   <p class="hint" id="svMsg"></p>
   </div>
   <label class="notesl" for="notes">Notes to sing</label>
   <textarea id="notes" rows="4" placeholder="C5 D5 C5 D5 C5 D5 E5 D5 C5" spellcheck="false"></textarea>
@@ -399,9 +414,11 @@ async function start(){
 }
 function stop(){
  cancelAnimationFrame(raf);if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
- $('go').textContent='Start listening';$('go').classList.remove('on');$('stage').dataset.s='idle';$('status').textContent='Stopped';
+ $('go').textContent='Start listening';$('go').classList.remove('on');$('stage').dataset.s='idle';$('status').textContent='Stopped. Tap “Start listening” to go again ▾';
 }
 $('go').onclick=()=>stream?stop():start();
+$('status').onclick=()=>{if(!stream)start()};
+$('status').onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&!stream){e.preventDefault();start()}};
 $('reset').onclick=()=>{st=blank();hist=[];summary(st,'sIn','sAvg','sLean')};
 $('tone').onclick=async()=>{
  try{
@@ -670,6 +687,72 @@ function drawPhrase(){
   if(x1-x0>22){g.fillStyle=mute;g.textAlign='center';g.fillText(n.name+n.oct,(x0+x1)/2,y-Math.max(bh,2)-8);g.textAlign='start'}
  });
  for(let t=0;t<T;t++){const c=(vm[t]-refs[as[t]])*100;g.fillStyle=Math.abs(c)<=S.tol?ok:Math.abs(c)>=70?sh:ink;g.beginPath();g.arc(X(t),Y(Math.max(lo,Math.min(hi,vm[t]))),2.2,0,7);g.fill()}
+}
+/* ---------- saved runs ---------- */
+{
+ let runs=new Map(),mode='loading',col=null,dbRef=null,base='';
+ const LK='pitchcheck-runs';
+ const msg=t=>{$('svMsg').textContent=t};
+ const sorted=()=>[...runs.entries()].sort((a,b)=>(a[1].name||'').localeCompare(b[1].name||'',undefined,{sensitivity:'base'}));
+ function render(){
+  const sel=$('svSel'),keep=sel.value;sel.textContent='';
+  const o0=document.createElement('option');o0.value='';
+  o0.textContent=mode==='loading'?'Loading…':runs.size?'— choose a saved run —':'No saved runs yet';sel.appendChild(o0);
+  for(const[id,r]of sorted()){const o=document.createElement('option');o.value=id;o.textContent=r.name||'Untitled';sel.appendChild(o)}
+  sel.value=runs.has(keep)?keep:'';$('svDel').disabled=!sel.value;
+ }
+ const localRead=()=>{try{const o=JSON.parse(localStorage.getItem(LK)||'{}');runs=new Map(Object.entries(o))}catch(e){runs=new Map()}};
+ const localWrite=()=>{try{localStorage.setItem(LK,JSON.stringify(Object.fromEntries(runs)));return true}catch(e){return false}};
+ function useLocal(why){if(mode==='db')return;mode='local';localRead();render();if(why)msg(why)}
+ async function init(){
+  const timer=setTimeout(()=>{if(mode==='loading')useLocal('Saved runs are kept on this device only (the cloud save did not answer).')},10000);
+  try{
+   if(!window.claude||!window.claude.use){clearTimeout(timer);useLocal('');return}
+   const[db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+   const id=user&&await user.id();
+   if(!db||!id){clearTimeout(timer);useLocal('Sign in to keep saved runs on all your devices. For now they are kept on this device.');return}
+   dbRef=db;base='data/users/'+id+'/lists/runs';col=db.collection(base);
+   col.onSnapshot(snap=>{
+    clearTimeout(timer);mode='db';runs=new Map();
+    for(const d of snap.docs){const v=d.data();if(v&&typeof v.notes==='string')runs.set(d.id,{...v})}
+    render();if($('svMsg').textContent.startsWith('Saved runs are kept'))msg('');
+   },err=>{clearTimeout(timer);useLocal('Could not reach your cloud save, so saved runs are kept on this device for now.')});
+  }catch(e){clearTimeout(timer);useLocal('Saved runs are kept on this device only.')}
+ }
+ $('svSel').onchange=()=>{
+  const id=$('svSel').value;$('svDel').disabled=!id;if(!id)return;
+  const r=runs.get(id);if(!r)return;
+  $('notes').value=r.notes;$('svName').value=r.name||'';
+  if(r.bpm>=30&&r.bpm<=240)S.bpm=+r.bpm;
+  if(r.nv&&[...$('nv').options].some(o=>o.value===String(r.nv)))S.nv=String(r.nv);
+  save();onNotes();tempoUI();msg('Loaded “'+(r.name||'Untitled')+'”.');
+ };
+ $('svSave').onclick=async()=>{
+  const name=$('svName').value.trim(),notes=$('notes').value.trim();
+  if(!notes){msg('Type some notes first.');return}
+  if(!name){msg('Give this run a name first.');$('svName').focus();return}
+  if(mode==='loading'){msg('Still loading your saved runs — try again in a moment.');return}
+  const hit=[...runs.entries()].find(([,r])=>(r.name||'').toLowerCase()===name.toLowerCase());
+  const id=hit?hit[0]:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const rec={name,notes,bpm:S.bpm,nv:S.nv,t:Date.now()};
+  $('svSave').disabled=true;
+  try{
+   if(mode==='db'){await dbRef.doc(base+'/'+id).set(rec)}
+   else{runs.set(id,rec);if(!localWrite())throw 0;render()}
+   runs.set(id,rec);render();$('svSel').value=id;$('svDel').disabled=false;
+   msg((hit?'Updated':'Saved')+' “'+name+'”.');
+  }catch(e){msg('Could not save just now. Please try again.')}
+  $('svSave').disabled=false;
+ };
+ $('svDel').onclick=async()=>{
+  const id=$('svSel').value,r=runs.get(id);if(!r)return;
+  if(!confirm('Delete the saved run “'+(r.name||'Untitled')+'”?'))return;
+  try{
+   if(mode==='db')await dbRef.doc(base+'/'+id).delete();
+   runs.delete(id);if(mode==='local')localWrite();render();msg('Deleted “'+(r.name||'Untitled')+'”.');
+  }catch(e){msg('Could not delete just now. Please try again.')}
+ };
+ render();init();
 }
 const ro=new ResizeObserver(()=>{if(!stream)graph($('live'),hist,performance.now()/1000-10,performance.now()/1000);if(lastRec)graph($('rec'),lastRec,0,lastLen);drawPhrase()});
 ro.observe($('live'));
